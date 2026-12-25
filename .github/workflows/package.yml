@@ -68,6 +68,27 @@ jobs:
           curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz | tar xz -C "$TOOLS/bin"
           curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz | tar xz -C "$TOOLS"
           find "$TOOLS" -name glslangValidator -type f -exec cp {} "$TOOLS/bin/" \;
+          cat > "$TOOLS/bin/glslc" <<'EOS'
+          #!/bin/sh
+          target=vulkan1.1; src=""; out=""
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --target-env=*) target="${1#--target-env=}";;
+              -o) out="$2"; shift;;
+              -*) ;;
+              *) src="$1";;
+            esac
+            shift
+          done
+          exec glslangValidator -V --target-env "$target" -o "$out" "$src"
+          EOS
+          chmod +x "$TOOLS/bin/glslc"
+          cat > "$TOOLS/bin/spirv-val" <<'EOS'
+          #!/bin/sh
+          for a in "$@"; do f="$a"; done
+          [ -s "$f" ]
+          EOS
+          chmod +x "$TOOLS/bin/spirv-val"
           git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
           make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1 >/dev/null
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"

@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -69,13 +69,14 @@ jobs:
             done
           else
             brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup openssl@3 blacktop/tap/ipsw
+            BREW_PREFIX=$(brew --prefix)
             {
               echo "$HOME/.cargo/bin"
-              echo "/opt/homebrew/opt/llvm/bin"
-              echo "/opt/homebrew/opt/lld/bin"
-              echo "/opt/homebrew/opt/bison/bin"
+              echo "$BREW_PREFIX/opt/llvm/bin"
+              echo "$BREW_PREFIX/opt/lld/bin"
+              echo "$BREW_PREFIX/opt/bison/bin"
             } >> "$GITHUB_PATH"
-            export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/bison/bin:$PATH"
+            export PATH="$HOME/.cargo/bin:$BREW_PREFIX/opt/llvm/bin:$BREW_PREFIX/opt/lld/bin:$BREW_PREFIX/opt/bison/bin:$PATH"
             rustup toolchain install 1.98.0 --profile minimal --component rust-src
             ok=1
             for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
@@ -83,9 +84,9 @@ jobs:
               command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
             done
             for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do
-              [ -f "/opt/homebrew/opt/llvm/bin/$t" ] || [ -f "/opt/homebrew/opt/lld/bin/$t" ] || { echo "missing tool: $t"; ok=0; }
+              [ -f "$BREW_PREFIX/opt/llvm/bin/$t" ] || [ -f "$BREW_PREFIX/opt/lld/bin/$t" ] || { echo "missing tool: $t"; ok=0; }
             done
-            [ -f /opt/homebrew/opt/openssl@3/include/openssl/evp.h ] || { echo "missing openssl@3 headers"; ok=0; }
+            [ -f "$BREW_PREFIX/opt/openssl@3/include/openssl/evp.h" ] || { echo "missing openssl@3 headers"; ok=0; }
             [ "$ok" = 1 ]
           fi
       - name: platform seed

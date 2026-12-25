@@ -1,0 +1,38 @@
+name: diag4
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: macos-26-intel
+    steps:
+      - name: install tools
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/bin" "$TOOLS/src"
+          curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz | tar xz -C "$TOOLS/bin"
+          curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz | tar xz -C "$TOOLS"
+          find "$TOOLS" -name glslangValidator -type f -exec cp {} "$TOOLS/bin/" \;
+          git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
+          make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1
+          cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
+          curl -fsSL https://ftp.gnu.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
+          cd "$TOOLS/src"/mtools-4.0.49
+          ./configure --prefix="$TOOLS" --disable-doc >/dev/null
+          make -j4 >/dev/null
+          make install >/dev/null
+          {
+            echo "$TOOLS/bin"
+            echo "/usr/local/opt/llvm@22/bin"
+            echo "/usr/local/opt/rustup/bin"
+            echo "$HOME/.cargo/bin"
+          } >> "$GITHUB_PATH"
+          export PATH="$TOOLS/bin:/usr/local/opt/llvm@22/bin:/usr/local/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.98.0 --profile minimal --component rust-src
+      - name: verify
+        run: |
+          set -e
+          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool mformat mcopy ipsw openssl glslangValidator bison cargo rustc; do printf '%-20s ' $t; command -v $t || { echo MISSING; exit 1; }; done
+          for t in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do printf '%-20s ' $t; command -v $t || { echo MISSING; exit 1; }; done
+          rustup toolchain list

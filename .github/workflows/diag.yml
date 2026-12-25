@@ -1,6 +1,7 @@
 name: diag
 on:
   workflow_dispatch:
+  push:
 jobs:
   diag:
     runs-on: macos-26-intel

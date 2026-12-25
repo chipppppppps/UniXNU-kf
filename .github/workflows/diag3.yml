@@ -1,0 +1,13 @@
+name: diag3
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: macos-26-intel
+    steps:
+      - name: info
+        run: |
+          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool mformat mcopy ipsw openssl glslangValidator bison cargo lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as ld64.lld ld.lld flex pkg-config python3 hdiutil; do printf '%-20s ' $t; command -v $t || echo MISSING; done
+          ls /usr/local/opt 2>/dev/null | head -40
+          ls /opt/homebrew 2>/dev/null | head

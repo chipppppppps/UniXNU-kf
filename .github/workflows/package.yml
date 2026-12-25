@@ -89,6 +89,17 @@ jobs:
           [ -s "$f" ]
           EOS
           chmod +x "$TOOLS/bin/spirv-val"
+          curl -fsSL https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/llvm-project-22.1.8.src.tar.xz -o "$TOOLS/src/llvm.tar.xz"
+          tar xJf "$TOOLS/src/llvm.tar.xz" -C "$TOOLS/src" llvm-project-22.1.8.src/lld llvm-project-22.1.8.src/cmake
+          cmake -G Ninja -S "$TOOLS/src/llvm-project-22.1.8.src/lld" -B "$TOOLS/src/lld-build" \
+            -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR=/usr/local/opt/llvm@22/lib/cmake/llvm \
+            -DLLVM_INCLUDE_TESTS=OFF -DLLD_INCLUDE_TESTS=OFF
+          cmake --build "$TOOLS/src/lld-build" --target lld -j4
+          cp "$TOOLS/src/lld-build/bin/lld" "$TOOLS/bin/lld"
+          ln -sf lld "$TOOLS/bin/lld-link"
+          ln -sf lld "$TOOLS/bin/ld.lld"
+          ln -sf lld "$TOOLS/bin/ld64.lld"
+          "$TOOLS/bin/lld-link" --version
           git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
           make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1 >/dev/null
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
@@ -109,7 +120,7 @@ jobs:
                    mformat mcopy ipsw openssl glslangValidator bison cargo; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
-          for t in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do
+          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           [ -f /usr/local/opt/openssl@3/include/openssl/evp.h ] || { echo "missing openssl@3 headers"; ok=0; }

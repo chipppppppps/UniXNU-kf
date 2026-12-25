@@ -1,0 +1,15 @@
+name: diag
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: macos-26-intel
+    steps:
+      - name: info
+        run: |
+          uname -a
+          df -h /
+          brew --prefix
+          xcodebuild -version
+          xcrun --show-sdk-path --sdk iphoneos
+          ls /Applications | grep -i Xcode

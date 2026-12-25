@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -62,33 +62,35 @@ jobs:
           submodules: recursive
       - name: tools
         run: |
-          if [ "${{ inputs.root_image_only }}" = "true" ]; then
-            brew install blacktop/tap/ipsw
-            for t in aea hdiutil ipsw; do
-              command -v "$t" >/dev/null || { echo "missing tool: $t"; exit 1; }
-            done
-          else
-            brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup openssl@3 blacktop/tap/ipsw
-            BREW_PREFIX=$(brew --prefix)
-            {
-              echo "$HOME/.cargo/bin"
-              echo "$BREW_PREFIX/opt/llvm/bin"
-              echo "$BREW_PREFIX/opt/lld/bin"
-              echo "$BREW_PREFIX/opt/bison/bin"
-            } >> "$GITHUB_PATH"
-            export PATH="$HOME/.cargo/bin:$BREW_PREFIX/opt/llvm/bin:$BREW_PREFIX/opt/lld/bin:$BREW_PREFIX/opt/bison/bin:$PATH"
-            rustup toolchain install 1.98.0 --profile minimal --component rust-src
-            ok=1
-            for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                     mformat mcopy ipsw openssl glslangValidator bison cargo; do
-              command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
-            done
-            for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do
-              [ -f "$BREW_PREFIX/opt/llvm/bin/$t" ] || [ -f "$BREW_PREFIX/opt/lld/bin/$t" ] || { echo "missing tool: $t"; ok=0; }
-            done
-            [ -f "$BREW_PREFIX/opt/openssl@3/include/openssl/evp.h" ] || { echo "missing openssl@3 headers"; ok=0; }
-            [ "$ok" = 1 ]
-          fi
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS/bin" "$TOOLS/src"
+          curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz | tar xz -C "$TOOLS/bin"
+          curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz | tar xz -C "$TOOLS"
+          find "$TOOLS" -name glslangValidator -type f -exec cp {} "$TOOLS/bin/" \;
+          git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
+          make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1 >/dev/null
+          cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
+          curl -fsSL https://mirrors.kernel.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
+          (cd "$TOOLS/src"/mtools-4.0.49 && ./configure --prefix="$TOOLS" --disable-doc >/dev/null && make -j4 >/dev/null && make install >/dev/null)
+          {
+            echo "$TOOLS/bin"
+            echo "/usr/local/opt/llvm@22/bin"
+            echo "/usr/local/opt/rustup/bin"
+            echo "$HOME/.cargo/bin"
+          } >> "$GITHUB_PATH"
+          export PATH="$TOOLS/bin:/usr/local/opt/llvm@22/bin:/usr/local/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.98.0 --profile minimal --component rust-src
+          ok=1
+          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
+                   mformat mcopy ipsw openssl glslangValidator bison cargo; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+          done
+          for t in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as; do
+            command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+          done
+          [ -f /usr/local/opt/openssl@3/include/openssl/evp.h ] || { echo "missing openssl@3 headers"; ok=0; }
+          [ "$ok" = 1 ]
       - name: platform seed
         if: ${{ !inputs.root_image_only }}
         env:

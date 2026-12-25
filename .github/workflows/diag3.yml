@@ -8,7 +8,7 @@ jobs:
     steps:
       - name: info
         run: |
-          ls /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin | grep -E 'llvm|lld|ld64|clang' | tr '\n' ' '; echo
-          ls -d /usr/local/opt/openssl* /usr/local/opt/rustup* 2>/dev/null
-          rustup --version 2>/dev/null; rustc --version 2>/dev/null
-          brew list --formula 2>/dev/null | tr '\n' ' '; echo
+          ls /usr/local/opt/llvm@22/bin 2>/dev/null | tr '\n' ' '; echo
+          ls /usr/local/opt/llvm@20/bin 2>/dev/null | tr '\n' ' '; echo
+          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as llvm-ar; do for p in /usr/local/opt/llvm@22/bin /usr/local/opt/llvm@20/bin; do [ -x $p/$t ] && echo "$t $p"; done; done
+          brew info --json=v2 dtc 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin)['formulae'][0]; print(list(d['bottle']['stable']['files'].keys()))"

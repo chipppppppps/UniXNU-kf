@@ -17,7 +17,7 @@ jobs:
           git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
           make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
-          curl -fsSL https://ftp.gnu.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
+          curl -fsSL https://mirrors.kernel.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
           cd "$TOOLS/src"/mtools-4.0.49
           ./configure --prefix="$TOOLS" --disable-doc >/dev/null
           make -j4 >/dev/null

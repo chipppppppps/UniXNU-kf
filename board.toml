@@ -246,7 +246,7 @@ persistent_data = true
 # read-only root + 119 GiB (127.78 GB -> 128 GB in Settings) persistent APFS Data
 # + 1 GiB log reserve, keeping Android's userdata (sda32, 3110976..87630591) separate.
 first_lba = 87630592
-last_lba = 124331002
+last_lba = 124330751
 lba_bytes = 4096
 
 [adt.root.string]

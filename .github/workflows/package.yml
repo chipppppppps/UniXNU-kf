@@ -91,7 +91,7 @@ jobs:
       - name: platform seed
         if: ${{ !inputs.root_image_only }}
         env:
-          seed: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          seed: ${{ vars.UNIXNU_UNIQUE_CHIP_ID }}
         run: |
           if ! [[ "$seed" =~ ^[0-9a-fA-F]{8,16}$ ]]; then
             echo 'Set the repository secret UNIXNU_UNIQUE_CHIP_ID: the platform seed of the device in hex.' >&2
@@ -100,7 +100,7 @@ jobs:
       - name: fuxi gpu zap firmware
         if: ${{ !inputs.root_image_only }}
         env:
-          ZAP_B64: ${{ secrets.FUXI_A740_ZAP_MBN_B64 }}
+          ZAP_B64: ${{ vars.FUXI_A740_ZAP_MBN_B64 }}
         run: |
           python3 - <<'PY'
           import base64, hashlib, os
@@ -254,7 +254,7 @@ jobs:
         if: ${{ !inputs.root_image_only }}
         working-directory: UniXNU-fuxi
         env:
-          FUXI_SENSORS_PACK_B64: ${{ secrets.FUXI_SENSORS_PACK_B64 }}
+          FUXI_SENSORS_PACK_B64: ${{ vars.FUXI_SENSORS_PACK_B64 }}
         run: |
           extra=()
           if [ "${{ inputs.root_image }}" = "true" ]; then
@@ -376,7 +376,7 @@ jobs:
         if: ${{ !inputs.root_image_only }}
         working-directory: UniXNU-fuxi
         env:
-          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          UNIXNU_UNIQUE_CHIP_ID: ${{ vars.UNIXNU_UNIQUE_CHIP_ID }}
           FUXI_A740_ZAP_MBN: ${{ runner.temp }}/fuxi-gpu/a740_zap.mbn
           GITHUB_TOKEN: ${{ github.token }}
         run: |

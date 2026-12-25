@@ -73,6 +73,8 @@ jobs:
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
           curl -fsSL https://mirrors.kernel.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
           (cd "$TOOLS/src"/mtools-4.0.49 && ./configure --prefix="$TOOLS" --disable-doc >/dev/null && make -j4 >/dev/null && make install >/dev/null)
+          curl -fsSL https://mirrors.kernel.org/gnu/bison/bison-3.8.2.tar.gz | tar xz -C "$TOOLS/src"
+          (cd "$TOOLS/src"/bison-3.8.2 && ./configure --prefix="$TOOLS" >/dev/null && make -j4 >/dev/null && make install >/dev/null)
           {
             echo "$TOOLS/bin"
             echo "/usr/local/opt/llvm@22/bin"

@@ -8,6 +8,7 @@ jobs:
     steps:
       - name: info
         run: |
-          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool mformat mcopy ipsw openssl glslangValidator bison cargo lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-as ld64.lld ld.lld flex pkg-config python3 hdiutil; do printf '%-20s ' $t; command -v $t || echo MISSING; done
-          ls /usr/local/opt 2>/dev/null | head -40
-          ls /opt/homebrew 2>/dev/null | head
+          ls /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin | grep -E 'llvm|lld|ld64|clang' | tr '\n' ' '; echo
+          ls -d /usr/local/opt/openssl* /usr/local/opt/rustup* 2>/dev/null
+          rustup --version 2>/dev/null; rustc --version 2>/dev/null
+          brew list --formula 2>/dev/null | tr '\n' ' '; echo

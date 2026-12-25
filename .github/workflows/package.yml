@@ -101,7 +101,7 @@ jobs:
           ln -sf lld "$TOOLS/bin/ld64.lld"
           "$TOOLS/bin/lld-link" --version
           git clone --depth 1 https://github.com/dgibson/dtc.git "$TOOLS/src/dtc"
-          make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1 >/dev/null
+          make -C "$TOOLS/src/dtc" -j4 NO_PYTHON=1 STATIC_BUILD=1 >/dev/null
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
           curl -fsSL https://mirrors.kernel.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
           (cd "$TOOLS/src"/mtools-4.0.49 && ./configure --prefix="$TOOLS" --disable-doc >/dev/null && make -j4 >/dev/null && make install >/dev/null)

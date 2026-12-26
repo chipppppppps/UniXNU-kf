@@ -3438,3 +3438,4 @@ extern "C" unsigned fuxi_modem_diag_resources(void)
 
 /* GNSS-only entry point retained for AdspProbe; baseband probing starts from HidInputProbe via fuxi-modem. */
 extern "C" void fuxi_gnss_start(void) {}
+extern "C" void fuxi_gnss_display_power(bool on) { (void)on; }

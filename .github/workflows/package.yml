@@ -76,6 +76,11 @@ jobs:
           set -euo pipefail
           TOOLS="$RUNNER_TEMP/tools"
           mkdir -p "$TOOLS/bin" "$TOOLS/src"
+          if [ ! -x /usr/local/opt/llvm/bin/llvm-objcopy ]; then
+            sudo mkdir -p /usr/local/opt
+            sudo ln -sfn /usr/local/opt/llvm@22 /usr/local/opt/llvm
+          fi
+          /usr/local/opt/llvm/bin/llvm-objcopy --version | head -1
           curl -fsSL https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz | tar xz -C "$TOOLS/bin"
           curl -fsSL https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz | tar xz -C "$TOOLS"
           find "$TOOLS" -name glslangValidator -type f -exec cp {} "$TOOLS/bin/" \;

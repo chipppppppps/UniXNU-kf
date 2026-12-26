@@ -5,6 +5,7 @@ Reuses UniXNU/scripts/build-boot-runtime.py's exact plugin build, addon packagin
 CDHash verification without requiring a decrypted OS DMG mount.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import os

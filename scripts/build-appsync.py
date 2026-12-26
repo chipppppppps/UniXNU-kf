@@ -121,7 +121,8 @@ def build(unixnu, os_root, output):
         # Build static-dependency Procursus ldid library loaded by installd for offline bundle repair.
         signing = signer_mod.build(work / 'lib' / signer_mod.LIBRARY)
         sign(work / 'lib' / signer_mod.LIBRARY, 'org.unixnu.ldid')
-        shutil.copytree(Path(signing['cache']) / 'licenses', work / 'libexec/appsync-licenses')
+        signer_cache = unixnu / '.cache/appsync-signer' / Path(signing['cache']).name
+        shutil.copytree(signer_cache / 'licenses', work / 'libexec/appsync-licenses')
 
         # Build unixnu-appinst CLI helper.
         run('xcrun', 'clang', *flags, appsync_root / 'appinst.m', '-o', work / 'libexec/unixnu-appinst')

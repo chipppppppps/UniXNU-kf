@@ -30,3 +30,4 @@ fuxi-camera-hal-mount.patch
 fuxi-bindfs-vol-uuid.patch
 fuxi-union-root-fsid.patch
 fuxi-adhoc-appbundles.patch
+fuxi-rootless-jb.patch

@@ -1941,13 +1941,14 @@ def main():
                 extra += ['xpc', str(wifi_dir / 'xpc')]
             combined_addon = work / 'gpuaddon-wifi.bin'
             bin_prefix = 'bin' if args.target == 'macos27' else 'wifi-bin'
+            wifi_lib = ['lib', str(wifi_dir / 'lib')] if (wifi_dir / 'lib').is_dir() else []
             subprocess.run(
                 [sys.executable, str(unixnu / 'scripts/addon-add-dir.py'),
                  str(candidate_addon), str(combined_addon),
                  bin_prefix, str(wifi_dir / 'bin'),
                  'etc/wifi', str(wifi_dir / 'etc/wifi'),
                  wifi_report.get('daemons_prefix', 'daemons'), str(wifi_dir / 'daemons'),
-                 *extra],
+                 *extra, *wifi_lib],
                 cwd=unixnu,
                 check=True,
             )

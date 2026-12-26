@@ -415,7 +415,10 @@ jobs:
           p = pathlib.Path('board.toml')
           text = p.read_text()
           old = '  "thid_should_crash=0",\n'
-          new = '  "fuxi-modem=${{ inputs.modem }}",\n'
+          if '${{ inputs.usb_debug }}' == 'true':
+              new = '  "fuxi-modem=${{ inputs.modem }}",\n'
+          else:
+              new = '  "fuxi-modem=${{ inputs.modem }}",\n  "thid_should_crash=0",\n'
           if old not in text:
               raise SystemExit('Expected thid_should_crash in board.toml kernel_args')
           updated = text.replace(old, new, 1)

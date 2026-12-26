@@ -116,7 +116,13 @@ jobs:
           cp "$TOOLS/src/dtc/dtc" "$TOOLS/src/dtc/fdtget" "$TOOLS/src/dtc/fdtput" "$TOOLS/bin/"
           mkdir -p "$TOOLS/lib"
           cp -L "$TOOLS/src/dtc/libfdt/libfdt.dylib.1" "$TOOLS/lib/libfdt.dylib.1"
-          for b in dtc fdtget fdtput; do install_name_tool -add_rpath "$TOOLS/lib" "$TOOLS/bin/$b"; done
+          for b in dtc fdtget fdtput; do
+            install_name_tool -change libfdt.dylib.1 "$TOOLS/lib/libfdt.dylib.1" "$TOOLS/bin/$b" || true
+            install_name_tool -add_rpath "$TOOLS/lib" "$TOOLS/bin/$b" || true
+          done
+          install_name_tool -change libfdt.dylib.1 "$TOOLS/lib/libfdt.dylib.1" "$TOOLS/lib/libfdt.dylib.1" || true
+          otool -L "$TOOLS/bin/fdtget" | head -6
+          "$TOOLS/bin/fdtget" -V
           curl -fsSL https://mirrors.kernel.org/gnu/mtools/mtools-4.0.49.tar.gz | tar xz -C "$TOOLS/src"
           (cd "$TOOLS/src"/mtools-4.0.49 && ./configure --prefix="$TOOLS" --disable-doc >/dev/null && make -j4 >/dev/null && make install >/dev/null)
           curl -fsSL https://mirrors.kernel.org/gnu/bison/bison-3.8.2.tar.gz | tar xz -C "$TOOLS/src"

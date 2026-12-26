@@ -66,6 +66,8 @@ amfi-only-platform-code = 1
 "product-name" = "iPhone 17"
 "product-description" = "iPhone 17"
 "artwork-device-idiom" = "phone"
+# Baseband (yigezhong011-ops/ios-fuxi): V57AP DeviceTree value for the Mav25 baseband.
+"baseband-chipset" = "mav25"
 
 [adt.product.u32]
 "artwork-device-subtype" = 2622

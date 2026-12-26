@@ -122,6 +122,19 @@ void wake(uint32_t bits) {
     thread_wakeup((event_t)&gPending);
 }
 
+// Baseband shares IPCC SPI 229 (yigezhong011-ops/ios-fuxi): forward AOP/other ids to the modem
+// probe, and accept ids its handler forwards back for LPASS/AOP.
+extern "C" __attribute__((weak)) void fuxi_modem_ipcc_id(uint32_t) {}
+extern "C" void fuxi_adsp_ipcc_id(uint32_t id) {
+    uint32_t bits = 0;
+    if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_LPASS, QCOM_IPCC_SIGNAL_SMP2P)) bits = kEvSmp2p;
+    else if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_LPASS, QCOM_IPCC_SIGNAL_GLINK_QMP)) bits = kEvGlink;
+    else if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_AOP, QCOM_IPCC_SIGNAL_GLINK_QMP)) bits = kEvAop;
+    else return;
+    native_adsp_stats[2] = native_adsp_stats[2] + 1;
+    wake(bits);
+}
+
 // ---- interrupts: acknowledge, record, wake ----
 void ipccIrq(void *) {
     uint32_t bits = 0;
@@ -132,7 +145,8 @@ void ipccIrq(void *) {
         fuxi_modem_ipcc_id(id);
         if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_LPASS, QCOM_IPCC_SIGNAL_SMP2P)) bits |= kEvSmp2p;
         else if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_LPASS, QCOM_IPCC_SIGNAL_GLINK_QMP)) bits |= kEvGlink;
-        else if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_AOP, QCOM_IPCC_SIGNAL_GLINK_QMP)) bits |= kEvAop;
+        else if (id == qcom_ipcc_id(QCOM_IPCC_CLIENT_AOP, QCOM_IPCC_SIGNAL_GLINK_QMP)) { bits |= kEvAop; fuxi_modem_ipcc_id(id); }
+        else fuxi_modem_ipcc_id(id);
     }
     native_adsp_stats[2] = native_adsp_stats[2] + 1;
     if (bits) wake(bits);

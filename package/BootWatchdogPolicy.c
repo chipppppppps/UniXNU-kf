@@ -98,7 +98,21 @@ int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
  policy[0] = 0;
  strlcat(policy, policy_head, sizeof(policy));
  if (enabled) strlcat(policy, policy_watchdogd, sizeof(policy));
- if (lite) for (const char *c = lite_jobs; *c;) { if ((error = append_job(&c))) return error; }
+ /* Baseband (yigezhong011-ops/ios-fuxi): lite disables CommCenter; keep it when the modem is
+  * brought up (fuxi-modem>=15 implies fuxi-cc unless fuxi-cc=0 explicitly). */
+ unsigned modem = 0, cc = 1;
+ PE_parse_boot_argn("fuxi-modem", &modem, sizeof(modem));
+ if (PE_parse_boot_argn("fuxi-cc", &cc, sizeof(cc)) && !cc) modem = 0;
+ if (modem < 15) modem = 0;
+ if (lite) for (const char *c = lite_jobs; *c;) {
+  static const char commcenter[] = "com.apple.CommCenter";
+  if (modem && !strncmp(c, commcenter, sizeof(commcenter) - 1) && (c[sizeof(commcenter) - 1] == ',' || !c[sizeof(commcenter) - 1])) {
+   c += sizeof(commcenter) - 1;
+   if (*c == ',') ++c;
+   continue;
+  }
+  if ((error = append_job(&c))) return error;
+ }
  if (lite == 2) {
   const char *icon_agent = "com.apple.iconservices.iconservicesagent";
   if ((error = append_job(&icon_agent))) return error;

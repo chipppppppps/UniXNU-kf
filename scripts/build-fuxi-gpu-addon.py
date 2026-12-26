@@ -1399,6 +1399,8 @@ def main():
     parser.add_argument('--appleid', action='store_true', help='Bundle signed libFuxiAppleID.dylib (+ Redwood fuxi-anisetted / optional Absinthe relay config)')
     parser.add_argument('--absinthe-relay', default='', help='Optional Mac/PC Absinthe relay host[:port] for libFuxiAppleID.dylib')
     parser.add_argument('--anisetted-bin', type=Path, default=None, help='Prebuilt arm64e fuxi-anisetted binary (Redwood pure C++20 apple-auth)')
+    parser.add_argument('--baseband', action='store_true', help='Bundle Mav25 Info/Options plist under baseband-fw/standalone (from --baseband-dir, fetched by scripts/fetch-mav25-plist.py, or the legacy FUXI_MAV25_PLIST_B64 tar.gz secret); fails when absent')
+    parser.add_argument('--baseband-dir', type=Path, default=None, help='Local standalone tree containing Baseband/Mav25/{Info,Options}.plist')
     parser.add_argument('--sapd-bin', type=Path, default=None, help='Optional prebuilt arm64 fuxi-sapd binary (on-device FairPlay SAP Mescal signer)')
     parser.add_argument('--fp-engines-dir', type=Path, default=None, help='Optional directory containing libCoreFP.so / libstoreapi.so')
     parser.add_argument('--sensors-pack', type=Path, default=None, help='Optional SSCPACK1 sensor config pack (staged at /private/var/ngpu/sensors/pack.bin)')
@@ -1735,6 +1737,7 @@ def main():
     appsync_report = None
     appleid_report = None
     camera_report = None
+    baseband_report = None
     system_bundles = ()
     system_executables = {}
     with tempfile.TemporaryDirectory(prefix='fuxi-gpu-addon-', dir=out_addon.parent) as td:
@@ -1813,6 +1816,42 @@ def main():
                     check=True,
                 )
                 candidate_addon = camera_addon
+        if args.baseband:
+            # Mav25 plist-only staging (yigezhong011-ops): Fake Boot never downloads Sahara firmware,
+            # ABM only needs Baseband/Mav25/{Info,Options}.plist (~4 KiB) bind-mounted by
+            # fuxi-baseband-fw-mount.patch from /private/var/ngpu/baseband-fw/standalone.
+            # Apple plists are never committed: --baseband-dir (scripts/fetch-mav25-plist.py
+            # extracts them from the official IPSW at build time) or the legacy
+            # FUXI_MAV25_PLIST_B64 secret (tar.gz of the standalone tree). Absent is a hard
+            # failure: a modem build without the plists silently never registers.
+            import base64, io, tarfile
+            bb_dir = work / 'baseband-fw' / 'standalone'
+            # Resolve to absolute: addon-add-dir.py runs with cwd=unixnu, so a
+            # relative --baseband-dir (e.g. .cache/mav25-standalone) would
+            # resolve under UniXNU instead of this repo and not be found.
+            src_dir = args.baseband_dir.resolve() if args.baseband_dir is not None else None
+            blob = os.environ.get('FUXI_MAV25_PLIST_B64', '').strip()
+            if src_dir is None and blob:
+                bb_dir.mkdir(parents=True, exist_ok=True)
+                with tarfile.open(fileobj=io.BytesIO(base64.b64decode(blob)), mode='r:gz') as tf:
+                    tf.extractall(bb_dir, filter='data')
+                src_dir = bb_dir
+            plist = (src_dir / 'Baseband' / 'Mav25' / 'Info.plist') if src_dir else None
+            if plist is not None and plist.is_file():
+                bb_addon = work / 'gpuaddon-baseband.bin'
+                subprocess.run(
+                    [sys.executable, str(unixnu / 'scripts/addon-add-dir.py'),
+                     str(candidate_addon), str(bb_addon),
+                     'baseband-fw/standalone', str(src_dir)],
+                    cwd=unixnu, check=True)
+                candidate_addon = bb_addon
+                baseband_report = {'plist': 'baseband-fw/standalone/Baseband/Mav25/Info.plist',
+                                   'bytes': plist.stat().st_size,
+                                   'sha256': hashlib.sha256(plist.read_bytes()).hexdigest()}
+            else:
+                raise SystemExit('--baseband set but no Mav25 Info.plist: run '
+                                 'scripts/fetch-mav25-plist.py <dir> and pass --baseband-dir <dir> '
+                                 '(or set the legacy FUXI_MAV25_PLIST_B64 secret)')
         if args.bluetooth:
             bt_dir = work / 'bluetooth'
             subprocess.run(
@@ -2006,6 +2045,8 @@ def main():
         report['appleid'] = appleid_report
     if camera_report is not None:
         report['camera_hal'] = camera_report
+    if baseband_report is not None:
+        report['baseband_firmware'] = baseband_report
     out_addon.with_suffix('.json').write_text(json.dumps(report, indent=2) + '\n')
     print(f'PASS: fuxi GPU+WiFi+Audio+BT+AppSync addon ({out_addon.stat().st_size} bytes) + owner trust ({len(hashes)} CDHashes)')
 

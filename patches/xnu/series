@@ -20,6 +20,7 @@ fuxi-wifi-launchd-cache.patch
 fuxi-audio-hal-mount.patch
 fuxi-vt-kobj-grant.patch
 fuxi-bluetooth-runtime.patch
+fuxi-baseband-fw-mount.patch
 fuxi-appsync-user-trust.patch
 fuxi-appsync-runtime.patch
 fuxi-vmm-present-proc-filter.patch

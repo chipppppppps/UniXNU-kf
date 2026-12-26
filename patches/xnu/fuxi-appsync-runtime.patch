@@ -10,9 +10,8 @@
 +volatile int native_appsync_sb_status = -1;
  static void
  native_gpu_addon_prepare(proc_t p, user_addr_t scratch)
-@@ -8742,6 +8746,46 @@
- 		}
- 		printf("[bluetooth-runtime] library=%d/%d executables=%d/%d\n", bt_lib_stage, bt_lib_status, bt_bin_stage, bt_bin_status);
+@@ -8770,5 +8774,45 @@
+ 		printf("[baseband-fw] standalone stage %d status %d, private logging %d\n", bbfw_stage, bbfw_status, bbfw_logging_error);
  	}
 +	/* fuxi AppSync (matching UniXNU-sheng): owner-signed copies at original service paths.
 +	 * Mount /usr/lib adapter first so a missing library cannot hide a system executable. */

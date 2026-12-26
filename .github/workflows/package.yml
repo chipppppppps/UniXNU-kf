@@ -25,6 +25,11 @@ on:
         description: "Use USB CDC-ACM serial debug log (qcom-usb-debug=1) instead of native Apple USB Device mode (usb=1)"
         type: boolean
         default: false
+      modem:
+        description: "Baseband boot-arg fuxi-modem (15=on default: CommCenter+IPA+data, 1=survey, 0=off)"
+        type: choice
+        options: ["0", "1", "15"]
+        default: "15"
       absinthe_relay:
         description: "Optional legacy LAN Absinthe relay host[:port] fallback (on-device NAC via fuxi-sapd + AOSKit_x86_64 is enabled by default)"
         type: string
@@ -55,6 +60,12 @@ jobs:
           repository: Mrioosts/UniXNU
           path: UniXNU
           submodules: recursive
+      - name: emit the configured /baseband ADT node (baseband step 1)
+        run: |
+          f=UniXNU/scripts/unixnu/devicetree.py
+          grep -q "for name in ('defaults', 'options', 'product', 'buttons'):" "$f"
+          sed -i '' "s/for name in ('defaults', 'options', 'product', 'buttons'):/for name in ('defaults', 'options', 'product', 'buttons', 'baseband'):/" "$f"
+          grep -q "'buttons', 'baseband'" "$f"
       - uses: actions/checkout@v4
         with:
           repository: Mrioosts/uefi-fuxi
@@ -251,6 +262,25 @@ jobs:
           fi
           python3 scripts/extract-fp-engines.py "$archive" "$RUNNER_TEMP/fp-engines"
           rm -f "$archive"
+      - name: restore mav25 plist cache
+        if: ${{ !inputs.root_image_only && inputs.modem != '0' }}
+        uses: actions/cache@v4
+        with:
+          path: UniXNU-fuxi/.cache/mav25-standalone
+          key: fuxi-mav25-plist-${{ inputs.os }}-${{ hashFiles('UniXNU-fuxi/scripts/fetch-mav25-plist.py', 'UniXNU-fuxi/os-profiles/ios-27.0.1-24A446-v57ap/profile.toml') }}
+      - name: fetch mav25 baseband plists
+        # One-click baseband: Info/Options.plist are extracted from the official
+        # Apple IPSW at build time (hash-pinned), never committed, no secret.
+        if: ${{ !inputs.root_image_only && inputs.modem != '0' }}
+        working-directory: UniXNU-fuxi
+        run: |
+          if [ -f .cache/mav25-standalone/Baseband/Mav25/Info.plist ]; then
+            echo "mav25 plists restored from cache"
+          else
+            python3 scripts/fetch-mav25-plist.py .cache/mav25-standalone --os "${{ inputs.os }}"
+          fi
+          test -f .cache/mav25-standalone/Baseband/Mav25/Info.plist
+          test -f .cache/mav25-standalone/Baseband/Mav25/Options.plist
       - name: gpu addon and owner trust
         if: ${{ !inputs.root_image_only }}
         working-directory: UniXNU-fuxi
@@ -273,6 +303,9 @@ jobs:
           if [ -n "$FUXI_SENSORS_PACK_B64" ]; then
             python3 -c 'import base64, gzip, os, pathlib, sys; raw = base64.b64decode(os.environ["FUXI_SENSORS_PACK_B64"]); raw = gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw; assert raw.startswith(b"SSCPACK1"), "invalid SSCPACK1"; pathlib.Path(sys.argv[1]).write_bytes(raw); print(f"staged sensors pack: {sys.argv[1]} ({len(raw)} bytes)")' "$RUNNER_TEMP/sensors-pack.bin"
             extra+=(--sensors-pack "$RUNNER_TEMP/sensors-pack.bin")
+          fi
+          if [ "${{ inputs.modem }}" != "0" ]; then
+            extra+=(--baseband --baseband-dir .cache/mav25-standalone)
           fi
           assets="../UniXNU/out/fuxi/${{ inputs.os }}/fuxi/os-assets"
           python3 scripts/build-fuxi-gpu-addon.py \
@@ -372,6 +405,26 @@ jobs:
           print(f'usb_debug enabled: kernel_args={len(cmdline)}/1000 B')
           if len(cmdline) >= 1000:
               raise SystemExit(f'kernel_args too long with usb_debug: {len(cmdline)} >= 1000')
+          PY
+      - name: enable baseband boot-arg
+        if: ${{ inputs.modem != '0' && !inputs.root_image_only }}
+        working-directory: UniXNU-fuxi
+        run: |
+          python3 - <<'PY'
+          import pathlib, tomllib
+          p = pathlib.Path('board.toml')
+          text = p.read_text()
+          old = '  "thid_should_crash=0",\n'
+          new = '  "fuxi-modem=${{ inputs.modem }}",\n'
+          if old not in text:
+              raise SystemExit('Expected thid_should_crash in board.toml kernel_args')
+          updated = text.replace(old, new, 1)
+          p.write_text(updated)
+          board = tomllib.loads(updated)
+          cmdline = ' '.join(board['payload']['kernel_args'])
+          print(f"modem=${{ inputs.modem }}: kernel_args={len(cmdline)}/1000 B")
+          if len(cmdline) >= 1000:
+              raise SystemExit(f'kernel_args too long with modem: {len(cmdline)} >= 1000')
           PY
       - name: package
         if: ${{ !inputs.root_image_only }}

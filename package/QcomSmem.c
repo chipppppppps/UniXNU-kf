@@ -10,12 +10,34 @@
 #define ENTRY 16u
 
 uint32_t qcom_smem_read32(const QcomSmem *smem, uint32_t offset) {return *(volatile uint32_t *)(smem->base + offset);}
-void qcom_smem_write32(const QcomSmem *smem, uint32_t offset, uint32_t value)
+
+#if defined(QCOM_SMEM_TEST_TRACE_WRITES)
+extern void qcom_smem_test_trace_write(uint32_t offset, uint32_t value, int publishes);
+#define TRACE_WRITE(offset, value, publishes) qcom_smem_test_trace_write((offset), (value), (publishes))
+#else
+#define TRACE_WRITE(offset, value, publishes) ((void)(publishes))
+#endif
+
+static void store32(const QcomSmem *smem, uint32_t offset, uint32_t value, int publishes)
 {
     *(volatile uint32_t *)(smem->base + offset) = value;
+    TRACE_WRITE(offset, value, publishes);
+}
+
+void qcom_smem_write32(const QcomSmem *smem, uint32_t offset, uint32_t value)
+{
+    store32(smem, offset, value, 0);
+}
+
+static void publish32(const QcomSmem *smem, uint32_t offset, uint32_t value)
+{
+    /* Match qcom_smem_alloc_private(): the completed entry becomes visible before the free offset publishes it. */
 #if defined(__aarch64__) && defined(KERNEL)
     __asm__ volatile("dmb oshst" ::: "memory");
+#else
+    __atomic_thread_fence(__ATOMIC_RELEASE);
 #endif
+    store32(smem, offset, value, 1);
 }
 static uint32_t rd(const QcomSmem *s, uint32_t at) {return qcom_smem_read32(s, at);}
 static int fits(uint64_t at, uint64_t length, uint64_t size) {return at <= size && length <= size - at;}
@@ -105,8 +127,48 @@ int qcom_smem_alloc(const QcomSmem *smem, const QcomSmemPartition *p, uint16_t i
     qcom_smem_write32(smem, p->offset + at + 4, aligned);
     qcom_smem_write32(smem, p->offset + at + 8, aligned - size);  /* padding_data, padding_header 0 */
     qcom_smem_write32(smem, p->offset + at + 12, 0);
-    for (uint32_t i = 0; i < aligned; i += 4) qcom_smem_write32(smem, p->offset + at + ENTRY + i, 0);
-    /* The entry is complete before the free mark moves over it. */
-    qcom_smem_write32(smem, p->offset + 12, at + need);
+    /* The allocator owns the entry metadata, not the payload. Protocol initialization is a separate transaction. */
+    publish32(smem, p->offset + 12, at + need);
     return QcomSmemOk;
+}
+
+/* The same walk, once per index: the caller wants a list, not one item it can name. */
+static int nth_uncached(const QcomSmem *smem, const QcomSmemPartition *p, uint32_t index, uint16_t *id,
+                        uint32_t *offset, uint32_t *size)
+{
+    const uint32_t end = rd(smem, p->offset + 12);
+    uint32_t at = PART_HEADER;
+    uint32_t seen = 0;
+    while (at < end) {
+        if (!fits(at, ENTRY, end)) return QcomSmemCorrupt;
+        const uint32_t w0 = rd(smem, p->offset + at), bytes = rd(smem, p->offset + at + 4);
+        const uint32_t pads = rd(smem, p->offset + at + 8);
+        if ((w0 & 0xffff) != CANARY) return QcomSmemCorrupt;
+        const uint32_t padding_header = pads >> 16;
+        if ((uint64_t)at + ENTRY + padding_header + bytes > end) return QcomSmemCorrupt;
+        if (seen == index) {
+            if (id) *id = (uint16_t)(w0 >> 16);
+            if (offset) *offset = p->offset + at + ENTRY + padding_header;
+            if (size) *size = bytes - (pads & 0xffff);
+            return QcomSmemOk;
+        }
+        ++seen;
+        at += ENTRY + padding_header + bytes;
+    }
+    return QcomSmemMissing;
+}
+
+int qcom_smem_item_count(const QcomSmem *smem, const QcomSmemPartition *p)
+{
+    if (!smem || !smem->base || !p) return QcomSmemNoTable;
+    int count = 0;
+    while (qcom_smem_item_at(smem, p, (uint32_t)count, 0, 0, 0) == QcomSmemOk) ++count;
+    return count;
+}
+
+int qcom_smem_item_at(const QcomSmem *smem, const QcomSmemPartition *p, uint32_t index, uint16_t *id,
+                      uint32_t *offset, uint32_t *size)
+{
+    if (!smem || !smem->base || !p) return QcomSmemNoTable;
+    return nth_uncached(smem, p, index, id, offset, size);
 }

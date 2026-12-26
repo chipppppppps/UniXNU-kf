@@ -149,6 +149,19 @@ text_fixups = [
   # TapStreamPolicy (0x449284) is left at Apple's native V57AP value (0 = enabled) now that
   # ShengAudio.driver's Speaker exposes Telemetry (idx 0) + Tap (idx 1, 'taps'=1) input streams.
   "VirtualAudio,31caac,f80a0994,000080d2",
+  # Baseband (yigezhong011-ops/ios-fuxi): VirtualAudio spatial-recording subport throw guard.
+  "VirtualAudio,31c354,60425639,00008052",
+  # capabilities::abs::shouldBoot() -> 0 (Fake Boot path), shouldBlockResets() -> 1.
+  "dyld_shared_cache_arm64e.19,4fb23f0,28f60cf0,00008052",
+  "dyld_shared_cache_arm64e.19,4fb23f4,08211f91,c0035fd6",
+  "dyld_shared_cache_arm64e.19,4fb2448,28f60cf0,20008052",
+  "dyld_shared_cache_arm64e.19,4fb244c,08411f91,c0035fd6",
+  # CommCenter iRat: handle dropped data iRat event + always re-send appTypes.
+  "CommCenter,8e1dc,68040034,1f2003d5",
+  "CommCenter,c8c63c,20040054,1f2003d5",
+  # CommCenter Internet PDP postponement guards: never block (no Apple ticket).
+  "CommCenter,93504,80000034,04000014",
+  "CommCenter,96390,80000034,04000014",
 ]
 kernel_args = [
   "debug=0x14e",
@@ -292,6 +305,19 @@ model = "V57AP"
 # Setting 24/1 (24.0 pt = 72 px @3x) natively in DeviceTree aligns MobileGestalt, SpringBoard,
 # FrontBoard, and UIKit from boot second 0 before any process or GPU plugin loads.
 "display-corner-radius" = "1800000001000000"
+
+# Baseband (yigezhong011-ops/ios-fuxi step 1): launchd loads CommCenter only with /baseband in DT.
+# Values from Apple iOS 27 DeviceTree.v57ap.im4p (24A446). Workflow adds 'baseband' to devicetree.py emit list.
+[adt.baseband.string]
+device_type = "baseband"
+compatible = "baseband,n41"
+
+[adt.baseband.u32]
+class = 3
+"default-options" = 4
+
+[adt.baseband.bytes]
+config = "fa000000f401000000000000e8030000640000006400000000000000000000000000000064000000"
 
 [adt.buttons.string]
 compatible = "buttons"

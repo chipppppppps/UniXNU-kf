@@ -1,0 +1,44 @@
+fuxi baseband firmware folder over /usr/standalone/firmware (fuxi iOS 27).
+
+Port of the standalone half of QcomBaseband platform/coachz coachz_baseband_prepare (coachz-prelink-baseband.patch):
+ABM and BBUpdater look for the bbfw folder at /usr/standalone/firmware/Baseband/<Mav> and at the personalized preboot
+path; the 24A446 rootfs carries neither. The GPU addon writes the folder under /private/var/ngpu/baseband-fw/standalone
+(Apple binaries: local boot images only, never this repository); a read-only bindfs union shows that tree over
+/usr/standalone/firmware, the sealed entries still visible below it. Only with boot-arg fuxi-modem=N (N != 0).
+The preboot half needs /chosen/boot-manifest-hash, which this ADT does not carry yet.
+
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -8738,4 +8738,32 @@
+ 		printf("[bluetooth-runtime] library=%d/%d executables=%d/%d\n", bt_lib_stage, bt_lib_status, bt_bin_stage, bt_bin_status);
+ 	}
++	/* fuxi baseband firmware: ABM's "FW base path" log line says which of its paths it takes. */
++	uint32_t bbfw_modem = 0;
++	if (PE_parse_boot_argn("fuxi-modem", &bbfw_modem, sizeof(bbfw_modem)) && bbfw_modem) {
++		static const char bbfw_source[] = "/private/var/ngpu/baseband-fw/standalone", bbfw_point[] = "/usr/standalone/firmware";
++		static volatile int bbfw_stage, bbfw_status = -1;
++		native_gpu_addon_mount(p, scratch, 0x600, bbfw_source, sizeof(bbfw_source), bbfw_point, sizeof(bbfw_point),
++		    bbfw_point, "/usr/standalone/firmware/Baseband/Mav25/Info.plist", &bbfw_stage, &bbfw_status);
++		/* From coachz_baseband_prepare: ABM and BBUpdater say why a boot failed only in %s messages, and CommCenter's QMUX trace prints
++		 * every QMI message as private bytes; both stay private unless logd is told otherwise for the subsystem, before logd starts.
++		 * With this those logs can hold device identifiers: they stay on this machine. fuxi: Level Debug as well,
++		 * since ABM printed no line at all with the privacy keys alone: on iOS 27 its subsystem is com.apple.AppleBasebandServices. */
++		static const char *const bbfw_logging_paths[] = {"/private/var/preferences/Logging/Subsystems/com.apple.telephony.abm.plist",
++		                                                 "/private/var/preferences/Logging/Subsystems/com.apple.telephony.bb.plist", "/private/var/preferences/Logging/Subsystems/com.apple.CommCenter.plist", "/private/var/preferences/Logging/Subsystems/com.apple.AppleBasebandServices.plist", "/private/var/preferences/Logging/Subsystems/com.apple.AppleBasebandManager.plist"};
++		static const char bbfw_logging[] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>DEFAULT-OPTIONS</key><dict>"
++		    "<key>Level</key><dict><key>Enable</key><string>Debug</string><key>Persist</key><string>Debug</string></dict>"
++		    "<key>Enable-Private-Data</key><true/><key>Privacy-Enable-Level</key><string>Private</string></dict></dict></plist>\n";
++		int bbfw_logging_error = 0;
++		for (unsigned i = 0; i < sizeof(bbfw_logging_paths) / sizeof(bbfw_logging_paths[0]); i++) {
++			int written = native_gpu_addon_write(bbfw_logging_paths[i], (const uint8_t *)bbfw_logging, sizeof(bbfw_logging) - 1, 0644, vfs_context_current());
++			if (written == ENOENT && !(written = native_gpu_addon_parents(p, scratch, bbfw_logging_paths[i]))) {
++				written = native_gpu_addon_write(bbfw_logging_paths[i], (const uint8_t *)bbfw_logging, sizeof(bbfw_logging) - 1, 0644, vfs_context_current());
++			}
++			if (written > 0 && !bbfw_logging_error) {
++				bbfw_logging_error = written;
++			}
++		}
++		printf("[baseband-fw] standalone stage %d status %d, private logging %d\n", bbfw_stage, bbfw_status, bbfw_logging_error);
++	}
+ 	native_cryptex_os_view(p, scratch);
+ 	native_gestalt_cache_drop(p, scratch);

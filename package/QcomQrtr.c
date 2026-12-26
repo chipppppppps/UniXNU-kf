@@ -173,6 +173,10 @@ int qcom_qrtr_receive(QcomQrtr *q, const uint8_t *packet, uint32_t length)
         if (size >= 12) {uint32_t v = (le32(data + 4) << 8) | (le32(data + 8) & 0xff); unsigned k = 0; while (k < q->lookup_count && q->lookups[k] != v) ++k; if (k == q->lookup_count && k < 8) q->lookups[q->lookup_count++] = v;}
         q->other_types |= 1u << 10;
         break;
+    case 10:  /* NEW_LOOKUP: fuxi probe */
+        if (size >= 12) {uint32_t v = (le32(data + 4) << 8) | (le32(data + 8) & 0xff); unsigned k = 0; while (k < q->lookup_count && q->lookups[k] != v) ++k; if (k == q->lookup_count && k < 8) q->lookups[q->lookup_count++] = v;}
+        q->other_types |= 1u << 10;
+        break;
     default:  /* DEL_CLIENT, RESUME_TX (we never ask), PING, lookups (the remote keeps its own name service) */
         if (type < 32) q->other_types |= 1u << type;
         break;

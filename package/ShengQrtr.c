@@ -28,7 +28,6 @@ static const QcomPdDomain kDomains[] = {
 };
 
 static QcomQrtr gQrtr;
-const QcomQrtr *fuxi_qrtr(void) {return &gQrtr;}
 static ShengAdspChannel *gChannel;
 static int gQrtrReady;
 static LCK_GRP_DECLARE(gQrtrGrp, "fuxi_qrtr");

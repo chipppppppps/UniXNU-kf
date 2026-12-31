@@ -178,8 +178,59 @@ def main():
         }
         (out / 'daemons/org.unixnu.fuxi.logdump.plist').write_bytes(plistlib.dumps(logdump_job))
 
+    if not macos and (DEVICE / 'package/FuxiJbBoot.m').is_file():
+        sdk = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
+        (out / 'lib').mkdir(parents=True, exist_ok=True)
+        jb_ent = out / 'jbboot-entitlements.plist'
+        jb_ent.write_bytes(plistlib.dumps({
+            'com.apple.private.security.no-container': True,
+            'com.apple.private.security.no-sandbox': True,
+            'platform-application': True,
+            'com.apple.private.launchd.manage': True,
+        }))
+        def build_jb(cargs, output_path, identifier, entitlements=None):
+            subprocess.run(['xcrun', 'clang', '-target', 'arm64e-apple-ios27.0',
+                            '-isysroot', sdk, '-O2', '-g0', *cargs,
+                            '-o', str(output_path)], check=True)
+            output_path.chmod(0o755)
+            sign_args = ['codesign', '--force', '--sign', '-', '--pagesize', str(args.pagesize),
+                         '--identifier', identifier]
+            if entitlements is not None:
+                sign_args += ['--entitlements', str(entitlements)]
+            subprocess.run([*sign_args, str(output_path)], check=True)
+            subprocess.run(['codesign', '--verify', '--strict', str(output_path)], check=True)
+
+        build_jb([
+            '-fobjc-arc', '-framework', 'Foundation', '-lz',
+            str(DEVICE / 'package/FuxiJbBoot.m'),
+            str(DEVICE / 'package/FuxiJbMain.m'),
+        ], out / 'bin/fuxi-jbboot', 'org.unixnu.fuxi.jbboot', jb_ent)
+        build_jb([
+            '-fobjc-arc', '-framework', 'Foundation',
+            str(DEVICE / 'package/FuxiUicache.m'),
+        ], out / 'bin/fuxi-uicache', 'org.unixnu.fuxi.uicache', jb_ent)
+        build_jb([
+            '-framework', 'Foundation', '-framework', 'CoreFoundation',
+            str(DEVICE / 'package/jb/jbsetup.c'),
+        ], out / 'bin/jbsetup', 'org.unixnu.fuxi.jbsetup', jb_ent)
+        build_jb([
+            '-dynamiclib', '-I', str(DEVICE / 'package/jb'),
+            '-framework', 'Foundation', '-framework', 'CoreFoundation',
+            str(DEVICE / 'package/jb/inject_tweaks.c'),
+        ], out / 'lib/libfuxi-tweaks.dylib', 'org.unixnu.fuxi.tweaks', None)
+        jb_job = {
+            'Label': 'org.unixnu.fuxi.jbboot',
+            'ProgramArguments': ['/usr/libexec/fuxi-jbboot'],
+            'RunAtLoad': True,
+            'KeepAlive': True,
+            'ThrottleInterval': 5,
+            'UserName': 'root',
+            'ProcessType': 'Interactive',
+        }
+        (out / 'daemons/org.unixnu.fuxi.jbboot.plist').write_bytes(plistlib.dumps(jb_job))
+
     files = [
-        path for name in ('bin', 'etc/wifi', 'daemons', 'firmware')
+        path for name in ('bin', 'etc/wifi', 'daemons', 'firmware', 'lib')
         for path in sorted((out / name).rglob('*')) if path.is_file()
     ]
     (out / 'report.json').write_text(json.dumps({

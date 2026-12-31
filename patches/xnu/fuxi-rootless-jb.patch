@@ -1,0 +1,519 @@
+--- a/security/mac_vfs.c
++++ b/security/mac_vfs.c
+@@ -1082,10 +1082,39 @@
+ 	return result;
+ }
+ 
++
++static bool __attribute__((noinline))
++fuxi_jb_vnode(vfs_context_t ctx, struct vnode *vp, struct componentname *cnp)
++{
++	const uid_t uid = kauth_cred_getuid(vfs_context_ucred(ctx));
++	if (uid > 501) {
++		return false;
++	}
++	if (cnp && vp && cnp->cn_nameptr && cnp->cn_namelen == 2 &&
++	    cnp->cn_nameptr[0] == 'j' && cnp->cn_nameptr[1] == 'b' &&
++	    ((vp->v_flag & VROOT) || (vp->v_name && 0 == strcmp(vp->v_name, "var")))) {
++		return true;
++	}
++	for (int depth = 0; vp && depth < 16; ++depth, vp = vp->v_parent) {
++		const char *name = vp->v_name;
++		if (name && name[0] == 'j' && name[1] == 'b' && name[2] == '\0' &&
++		    vp->v_parent &&
++		    ((vp->v_parent->v_flag & VROOT) ||
++		     (vp->v_parent->v_name && 0 == strcmp(vp->v_parent->v_name, "var")))) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ int
+ mac_vnode_check_access(vfs_context_t ctx, struct vnode *vp,
+     int acc_mode)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 	int mask;
+@@ -1187,6 +1216,10 @@
+ mac_vnode_check_create(vfs_context_t ctx, struct vnode *dvp,
+     struct componentname *cnp, struct vnode_attr *vap)
+ {
++	if (fuxi_jb_vnode(ctx, dvp, cnp)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1258,6 +1291,10 @@
+ mac_vnode_check_deleteextattr(vfs_context_t ctx, struct vnode *vp,
+     const char *name)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1329,6 +1366,10 @@
+ mac_vnode_check_getattr(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp, struct vnode_attr *va)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1358,6 +1399,10 @@
+ mac_vnode_check_getattrlist(vfs_context_t ctx, struct vnode *vp,
+     struct attrlist *alist, uint64_t options)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1515,6 +1560,26 @@
+ 	    cs_flags, signer_type, flags, platform, &fatal_failure_desc, &fatal_failure_desc_len);
+ 	VFS_KERNEL_DEBUG_END1(43, vp);
+ 
++	if (error != 0 && cs_flags != NULL) {
++		char *fuxi_path = zalloc(ZV_NAMEI);
++		int fuxi_plen = MAXPATHLEN;
++		if (fuxi_path != NULL) {
++			if (vn_getpath(vp, fuxi_path, &fuxi_plen) == 0 &&
++			    (strncmp(fuxi_path, "/private/var/jb/", 16) == 0 ||
++			     strncmp(fuxi_path, "/var/jb/", 8) == 0 ||
++			     strncmp(fuxi_path, "/private/var/ngpu/lib/", 22) == 0)) {
++				*cs_flags = (*cs_flags | CS_VALID | CS_SIGNED | CS_PLATFORM_BINARY) & ~(CS_REQUIRE_LV | CS_RESTRICT);
++				if (signer_type != NULL) {
++					*signer_type = 0;
++				}
++				error = 0;
++				zfree(ZV_NAMEI, fuxi_path);
++				goto out;
++			}
++			zfree(ZV_NAMEI, fuxi_path);
++		}
++	}
++
+ 	if (fatal_failure_desc_len) {
+ 		// A fatal code signature validation failure occured, formulate a crash
+ 		// reason.
+@@ -1647,6 +1712,10 @@
+ mac_vnode_check_getextattr(vfs_context_t ctx, struct vnode *vp,
+     const char *name, struct uio *uio)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1747,6 +1816,10 @@
+ int
+ mac_vnode_check_listextattr(vfs_context_t ctx, struct vnode *vp)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1770,6 +1843,10 @@
+ mac_vnode_check_lookup_preflight(vfs_context_t ctx, struct vnode *dvp,
+     const char *path, size_t pathlen)
+ {
++	if (fuxi_jb_vnode(ctx, dvp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1826,6 +1903,10 @@
+ mac_vnode_check_lookup(vfs_context_t ctx, struct vnode *dvp,
+     struct componentname *cnp)
+ {
++	if (fuxi_jb_vnode(ctx, dvp, cnp)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1848,6 +1929,10 @@
+ int
+ mac_vnode_check_open(vfs_context_t ctx, struct vnode *vp, int acc_mode)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1909,6 +1994,10 @@
+ int
+ mac_vnode_check_readdir(vfs_context_t ctx, struct vnode *dvp)
+ {
++	if (fuxi_jb_vnode(ctx, dvp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1937,6 +2026,10 @@
+ int
+ mac_vnode_check_readlink(vfs_context_t ctx, struct vnode *vp)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -1991,6 +2084,10 @@
+     struct vnode *fvp, struct componentname *fcnp, struct vnode *tdvp,
+     struct vnode *tvp, struct componentname *tcnp)
+ {
++	if (fuxi_jb_vnode(ctx, fdvp, NULL) || fuxi_jb_vnode(ctx, tdvp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2120,6 +2217,10 @@
+ mac_vnode_check_setattrlist(vfs_context_t ctx, struct vnode *vp,
+     struct attrlist *alist)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2143,6 +2244,10 @@
+ mac_vnode_check_setextattr(vfs_context_t ctx, struct vnode *vp,
+     const char *name, struct uio *uio)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2188,6 +2293,10 @@
+ int
+ mac_vnode_check_setmode(vfs_context_t ctx, struct vnode *vp, mode_t mode)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2211,6 +2320,10 @@
+ mac_vnode_check_setowner(vfs_context_t ctx, struct vnode *vp, uid_t uid,
+     gid_t gid)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2234,6 +2347,10 @@
+ mac_vnode_check_setutimes(vfs_context_t ctx, struct vnode *vp,
+     struct timespec atime, struct timespec mtime)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2258,6 +2375,10 @@
+ mac_vnode_check_stat(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2311,6 +2432,10 @@
+ mac_vnode_check_truncate(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+@@ -2336,6 +2461,10 @@
+ mac_vnode_check_write(vfs_context_t ctx, struct ucred *file_cred,
+     struct vnode *vp)
+ {
++	if (fuxi_jb_vnode(ctx, vp, NULL)) {
++		return 0;
++	}
++
+ 	kauth_cred_t cred;
+ 	int error;
+ 
+--- a/security/mac_file.c
++++ b/security/mac_file.c
+@@ -181,6 +181,20 @@
+ mac_file_check_mmap(struct ucred *cred, struct fileglob *fg, int prot,
+     int flags, uint64_t offset, int *maxprot)
+ {
++	if (fg != NULL && FILEGLOB_DTYPE(fg) == DTYPE_VNODE && kauth_cred_getuid(cred) <= 501) {
++		struct vnode *vp = (struct vnode *)fg_get_data(fg);
++		for (int depth = 0; vp && depth < 16; ++depth, vp = vp->v_parent) {
++			const char *name = vp->v_name;
++			if (name && vp->v_parent &&
++			    ((vp->v_parent->v_flag & VROOT) ||
++			     (vp->v_parent->v_name && 0 == strcmp(vp->v_parent->v_name, "var"))) &&
++			    ((name[0] == 'j' && name[1] == 'b' && name[2] == '\0') ||
++			     0 == strcmp(name, "ngpu"))) {
++				return 0;
++			}
++		}
++	}
++
+ 	int error;
+ 	int maxp;
+ 
+--- a/security/mac_base.c
++++ b/security/mac_base.c
+@@ -1723,8 +1723,13 @@
+ 		static int ios_store_amfi = -1;
+ 		struct cs_blob *blob = csproc_get_blob(p);
+ 		const char *csid = blob != NULL ? csblob_get_identity(blob) : NULL;
+-		if (blob != NULL && csblob_get_platform_binary(blob) && csid != NULL) {
++		if (blob != NULL && csid != NULL &&
++		    (csblob_get_platform_binary(blob) ||
++		     (__atomic_load_n(&p->p_lflag, __ATOMIC_RELAXED) & FUXI_P_LCOMPAT) != 0)) {
+ 			bool allow = false;
++			if ((__atomic_load_n(&p->p_lflag, __ATOMIC_RELAXED) & FUXI_P_LCOMPAT) != 0) {
++				allow = true;
++			}
+ 			for (size_t i = 0; i < sizeof(kIosAuthCsids) / sizeof(kIosAuthCsids[0]); i++) {
+ 				if (strcmp(csid, kIosAuthCsids[i]) != 0) {
+ 					continue;
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -401,6 +401,9 @@
+ static int exec_handle_sugid(struct image_params *imgp);
+ static int sugid_scripts = 0;
+ SYSCTL_INT(_kern, OID_AUTO, sugid_scripts, CTLFLAG_RW | CTLFLAG_LOCKED, &sugid_scripts, 0, "");
++static char fuxi_tweak_procs[1024];
++SYSCTL_STRING(_kern, OID_AUTO, fuxi_tweak_procs, CTLFLAG_RW | CTLFLAG_LOCKED,
++    fuxi_tweak_procs, sizeof(fuxi_tweak_procs), "fuxi rootless tweak daemon list");
+ static kern_return_t create_unix_stack(vm_map_t map, load_result_t* load_result, proc_t p);
+ static int copyoutptr(user_addr_t ua, user_addr_t ptr, int ptr_size);
+ static void exec_resettextvp(proc_t, struct image_params *);
+@@ -6855,6 +6858,7 @@
+ static int
+ exec_extract_strings(struct image_params *imgp)
+ {
++	imgp->ip_fuxi_tweak = 0;
+ 	int error = 0;
+ 	int     ptr_size = (imgp->ip_flags & IMGPF_WAS_64BIT_ADDR) ? 8 : 4;
+ 	int new_ptr_size = (imgp->ip_flags & IMGPF_IS_64BIT_ADDR) ? 8 : 4;
+@@ -7304,6 +7308,109 @@
+ 		}
+ 	}
+ 
++	{
++		static int fuxi_notweaks = -1;
++		int notweaks = __atomic_load_n(&fuxi_notweaks, __ATOMIC_RELAXED);
++		if (notweaks < 0) {
++			uint32_t nv = 0;
++			notweaks = (PE_parse_boot_argn("notweaks", &nv, sizeof(nv)) && nv != 0) ? 1 : 0;
++			__atomic_store_n(&fuxi_notweaks, notweaks, __ATOMIC_RELAXED);
++		}
++		if (!notweaks) {
++			const char *exec_path = imgp->ip_strings + strlen(EXECUTABLE_KEY);
++			const char *base = strrchr(exec_path, '/');
++			base = base ? (base + 1) : exec_path;
++			bool want_tweak = false;
++			if (strcmp(base, "SpringBoard") == 0 || strcmp(base, "Preferences") == 0) {
++				want_tweak = true;
++			} else if (strncmp(exec_path, "/private/var/jb/Applications/", 29) == 0 ||
++			           strncmp(exec_path, "/var/jb/Applications/", 21) == 0) {
++				want_tweak = true;
++			} else if ((strncmp(exec_path, "/private/var/containers/Bundle/Application/", 43) == 0 ||
++			            strncmp(exec_path, "/var/containers/Bundle/Application/", 35) == 0) &&
++			           strcmp(base, "AppStore") != 0) {
++				want_tweak = true;
++			} else if (fuxi_tweak_procs[0] != '\0') {
++				const size_t blen = strlen(base);
++				const char *tp = fuxi_tweak_procs;
++				while (*tp) {
++					const char *nl = strchr(tp, '\n');
++					const size_t len = nl ? (size_t)(nl - tp) : strlen(tp);
++					if (len == blen && memcmp(tp, base, blen) == 0) { want_tweak = true; break; }
++					tp = nl ? (nl + 1) : (tp + len);
++				}
++			}
++			if (want_tweak &&
++			    !((imgp->ip_vattr->va_mode | imgp->ip_origvattr->va_mode) & (VSUID | VSGID))) {
++				static const char tweak_lib[] = "/private/var/ngpu/lib/libfuxi-tweaks.dylib";
++				vnode_t tvp = NULLVP;
++				bool is_reg = false;
++				if (vnode_lookup(tweak_lib, 0, &tvp, imgp->ip_vfs_context) == 0) {
++					is_reg = vnode_isreg(tvp);
++					vnode_put(tvp);
++				}
++				if (is_reg) {
++					static const char prefix[] = "DYLD_INSERT_LIBRARIES=";
++					const size_t key_len = sizeof(prefix) - 1;
++					const size_t lib_len = sizeof(tweak_lib) - 1;
++					bool already_present = false;
++					for (const char *cur = imgp->ip_endargv; cur < imgp->ip_strendp;) {
++						size_t slen = strlen(cur);
++						if (slen >= key_len && strncmp(cur, prefix, key_len) == 0 &&
++						    strnstr(cur + key_len, tweak_lib, slen - key_len) != NULL) {
++							already_present = true;
++							break;
++						}
++						cur += slen + 1;
++					}
++					if (!already_present) {
++						const size_t capacity = (size_t)(imgp->ip_strendp - imgp->ip_endargv) +
++						    sizeof(prefix) + lib_len + 2;
++						char *value = kalloc_data(capacity, Z_WAITOK);
++						if (value == NULL) {
++							error = ENOMEM;
++							goto bad;
++						}
++						memcpy(value, prefix, sizeof(prefix));
++						char *entry = imgp->ip_endargv;
++						while (entry < imgp->ip_strendp) {
++							const size_t size = strlen(entry) + 1;
++							if (strncmp(entry, prefix, key_len) != 0) {
++								entry += size;
++								continue;
++							}
++							if (value[key_len] != '\0' && entry[key_len] != '\0') {
++								strlcat(value, ":", capacity);
++							}
++							strlcat(value, entry + key_len, capacity);
++							memmove(entry, entry + size, (size_t)(imgp->ip_strendp - entry) - size);
++							imgp->ip_strendp -= size;
++							imgp->ip_strspace += size;
++							imgp->ip_argspace += size + new_ptr_size;
++							imgp->ip_envc--;
++						}
++						if (value[key_len] != '\0') {
++							strlcat(value, ":", capacity);
++						}
++						strlcat(value, tweak_lib, capacity);
++						error = exec_add_user_string(imgp, CAST_USER_ADDR_T(value), UIO_SYSSPACE, TRUE);
++						kfree_data(value, capacity);
++						if (error) {
++							goto bad;
++						}
++						if (imgp->ip_argspace < new_ptr_size) {
++							error = E2BIG;
++							goto bad;
++						}
++						imgp->ip_argspace -= new_ptr_size;
++						imgp->ip_envc++;
++						imgp->ip_fuxi_tweak = 1;
++					}
++				}
++			}
++		}
++	}
++
+ 	/* Save space for envv[] NULL terminator */
+ 	if (imgp->ip_argspace < new_ptr_size) {
+ 		error = E2BIG;
+@@ -7854,9 +7961,24 @@
+ 	imgp->ip_arch_size = (user_size_t)vap->va_data_size;
+ #endif
+ 
+-	/* Disable setuid-ness for traced programs or if MNT_NOSUID */
++	/* Disable setuid-ness for traced programs or if MNT_NOSUID (exempt root-owned /private/var/jb) */
+ 	if ((vp->v_mount->mnt_flag & MNT_NOSUID) || (p->p_lflag & P_LTRACED)) {
+-		vap->va_mode &= ~(VSUID | VSGID);
++		bool allow_jb_suid = false;
++		if (!(p->p_lflag & P_LTRACED) && (vap->va_mode & (VSUID | VSGID)) && vap->va_uid == 0) {
++			struct vnode *cur = vp;
++			for (int d = 0; cur && d < 16; ++d, cur = cur->v_parent) {
++				if (cur->v_name && cur->v_name[0] == 'j' && cur->v_name[1] == 'b' && cur->v_name[2] == '\0' &&
++				    cur->v_parent &&
++				    ((cur->v_parent->v_flag & VROOT) ||
++				     (cur->v_parent->v_name && 0 == strcmp(cur->v_parent->v_name, "var")))) {
++					allow_jb_suid = true;
++					break;
++				}
++			}
++		}
++		if (!allow_jb_suid) {
++			vap->va_mode &= ~(VSUID | VSGID);
++		}
+ 	}
+ 
+ 	/*
+@@ -10432,6 +10554,12 @@
+ 	}
+ 
+ done:
++	if (0 == error && imgp->ip_fuxi_tweak) {
++		proc_lock(p);
++		p->p_lflag |= FUXI_P_LCOMPAT;
++		proc_unlock(p);
++	}
++
+ 	if (0 == error) {
+ 		/*
+ 		 * Update the new process's signature-dependent process state.
+--- a/bsd/sys/imgact.h
++++ b/bsd/sys/imgact.h
+@@ -135,6 +135,7 @@
+ 	unsigned int    ip_flags2;              /* extended image flags */
+ 	uint8_t         ip_caller_is_platform_binary;
+ 	uint8_t         ip_caller_is_xpc_launcher;
++	uint8_t         ip_fuxi_tweak;
+ };
+ 
+ /*
+--- a/bsd/sys/proc_internal.h
++++ b/bsd/sys/proc_internal.h
+@@ -551,6 +551,7 @@
+ #define P_LRAGE_VNODES  0x00400000
+ #define P_LREGISTER     0x00800000      /* thread start fns registered  */
+ #define P_LVMRSRCOWNER  0x01000000      /* can handle the resource ownership of  */
++#define FUXI_P_LCOMPAT  0x02000000      /* fuxi rootless tweak dylib injected */
+ #define P_LTERM_DECRYPTFAIL     0x04000000      /* process terminating due to key failure to decrypt */
+ #define P_LTERM_JETSAM          0x08000000      /* process is being jetsam'd */
+ #define P_LWASSOFT              0x10000000      /* process had soft mode disabled due to ptrace */

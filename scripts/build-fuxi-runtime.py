@@ -674,6 +674,13 @@ def _runtime_fingerprint(request: dict, device: Path, tree: Path, pagesize: int,
         device / 'scripts/stage-camera-firmware.py',
         device / 'scripts/stage-cmcapture-v57.py',
         device / 'package/fuxi-logdump.m',
+        device / 'package/FuxiJbBoot.m',
+        device / 'package/FuxiJbMain.m',
+        device / 'package/FuxiUicache.m',
+        device / 'package/jb/jbsetup.c',
+        device / 'package/jb/inject_tweaks.c',
+        device / 'package/jb/choicy.h',
+        device / 'package/jb/tweak_order.h',
         device / 'package/fuxi-sh.m',
         device / 'patches/nativemetal',
         device / 'drivers/AppleAuthStore',
@@ -916,11 +923,12 @@ def main():
             (out / 'wifi-launchd-cache.json').write_text(json.dumps(cache_report, indent=2) + '\n')
 
             candidate = work / 'wifi-addon.bin'
+            wifi_lib = ['lib', str(wifi / 'lib')] if (wifi / 'lib').is_dir() else []
             script('addon-add-dir.py', addon, candidate,
                    request.get('wifi_bin_prefix', 'wifi-bin'), wifi / 'bin',
                    'etc/wifi', wifi / 'etc/wifi',
                    wifi_report.get('daemons_prefix', 'daemons'), merged_daemons,
-                   *extra)
+                   *extra, *wifi_lib)
             addon = out / 'gpuaddon.bin'
             candidate.replace(addon)
             (out / 'wifi-service.json').write_bytes((wifi / 'report.json').read_bytes())

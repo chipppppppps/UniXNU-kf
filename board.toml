@@ -319,6 +319,7 @@ kernel_args = [
   "bluetooth=1",
   "usb=1",
   "modem=1",
+  "notweaks=1",
 ]
 
 [payload.runtime]
